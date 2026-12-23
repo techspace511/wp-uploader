@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WordPress 文章草稿自動上傳工具</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dfe4ec;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #e5e7eb;
+      color: #374151;
+    }
+    .badge.ok { background: var(--success-bg); color: var(--success); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.err { background: var(--danger-bg); color: var(--danger); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      margin-bottom: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    details.settings-box summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      user-select: none;
+    }
+    details.settings-box summary::-webkit-details-marker { display: none; }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.4fr auto;
+      gap: 12px;
+      margin-top: 14px;
+      align-items: end;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1.05fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+    .field:last-child { margin-bottom: 0; }
+
+    .field-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #374151;
+      display: block;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="password"],
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .password-wrap {
+      position: relative;
+      display: flex;
+    }
+    .password-wrap input {
+      padding-right: 44px;
+    }
+    .toggle-pw {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 4px 6px;
+    }
+
+    #rawInput {
+      min-height: 520px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    #rawInput.dragover {
+      border: 2px dashed var(--primary);
+      background: #eff6ff;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    button:hover { background: #f3f4f6; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-upload {
+      width: 100%;
+      padding: 13px 18px;
+      font-size: 1rem;
+      margin-top: 6px;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    .btn-danger-outline {
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+    .btn-danger-outline:hover { background: var(--danger-bg); }
+
+    .url-preview {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      word-break: break-all;
+      background: #f8fafc;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #eef2f7;
+    }
+
+    .slug-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .chip {
+      font-size: 0.78rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+    }
+    .chip.primary {
+      background: #dbeafe;
+      font-weight: 700;
+      border-color: #60a5fa;
+    }
+
+    .stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border: 1px solid #e5e7eb;
+    }
+
+    .preview-accordion {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .preview-accordion summary {
+      padding: 10px 12px;
+      background: #f8fafc;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+    .preview-accordion .acc-body {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 0.84rem;
+    }
+
+    .faq-item-preview {
+      padding: 8px 0;
+      border-bottom: 1px dashed #e5e7eb;
+    }
+    .faq-item-preview:last-child { border-bottom: none; }
+    .faq-item-preview .q { font-weight: 700; color: #111827; margin-bottom: 3px; }
+    .faq-item-preview .a { color: #4b5563; }
+
+    .code-box {
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      margin: 0;
+      color: #334155;
+    }
+
+    .status-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      display: none;
+    }
+    .status-box.show { display: block; }
+    .status-box.ok { background: var(--success-bg); color: #14532d; border: 1px solid #86efac; }
+    .status-box.err { background: var(--danger-bg); color: #7f1d1d; border: 1px solid #fca5a5; }
+    .status-box.info { background: #eff6ff; color: #1e3a8a; border: 1px solid #93c5fd; }
+
+    .status-box a {
+      color: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    @media (max-width: 980px) {
+      .settings-grid { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: 1fr; }
+      #rawInput { min-height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>⚡ WordPress 文章草稿自動上傳工具</h1>
+      <span id="connBadge" class="badge">尚未設定連線</span>
+    </header>
+
+    <!-- 連線設定區（自動記憶於 localStorage） -->
+    <div class="card">
+      <details id="settingsDetails" class="settings-box" open>
+        <summary>
+          <span>🔧 WordPress 連線設定（自動儲存於本機瀏覽器，不會外傳）</span>
+          <span class="hint" style="margin:0;">點擊收合 / 展開</span>
+        </summary>
+        <div class="settings-grid">
+          <div>
+            <label for="wpUrl">WordPress 網站網址</label>
+            <input type="url" id="wpUrl" placeholder="https://jctechspace.com" />
+          </div>
+          <div>
+            <label for="wpUser">WordPress 登入帳號</label>
+            <input type="text" id="wpUser" placeholder="例如 JC 或 email" autocomplete="username" />
+          </div>
+          <div>
+            <label for="wpPass">應用程式密碼（24 碼）</label>
+            <div class="password-wrap">
+              <input type="password" id="wpPass" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" autocomplete="current-password" />
+              <button type="button" class="toggle-pw" id="togglePwBtn" title="顯示/隱藏密碼">👁️</button>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="testConnBtn">🔌 測試連線</button>
+            <button type="button" id="clearCredsBtn" class="btn-danger-outline">清除帳密</button>
+          </div>
+        </div>
+        <div id="connStatus" class="status-box"></div>
+      </details>
+    </div>
+
+    <!-- 主工作區 -->
+    <div class="workspace">
+      <!-- 左側：文章貼上區 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">1. 貼上 Gemini 產出全文（或拖曳 .txt 檔案）</h2>
+          <div class="btn-group">
+            <button type="button" class="btn-sm" id="pasteBtn">📋 貼上剪貼簿</button>
+            <button type="button" class="btn-sm" id="clearInputBtn">🗑️ 清空</button>
+          </div>
+        </div>
+        <textarea id="rawInput" placeholder="直接把整篇編譯結果貼在這裡（包含社群文案與驗證表也沒關係，系統會自動過濾）&#10;&#10;也可以直接把 article.txt 拖曳進這個框裡！"></textarea>
+        <div class="hint">支援規則：內文所有標題自動轉 H2、表格自動轉區塊、自動對應 Rank Math FAQ 與 5 組關鍵字、不加入參考資料來源。</div>
+      </div>
+
+      <!-- 右側：即時預覽與上傳 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">2. 即時解析預覽與微調</h2>
+          <span id="parseStateBadge" class="badge">等待貼上文章</span>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="prevTitle">文章標題（H1）</label>
+            <span id="titleLenBadge" class="badge">0 字</span>
+          </div>
+          <input type="text" id="prevTitle" placeholder="貼上文章後自動解析..." />
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="prevSlug">英文永久連結（Slug，可直接手動微調）</label>
+            <span id="slugLenBadge" class="badge">0 / 75 字元</span>
+          </div>
+          <div class="slug-row">
+            <input type="text" id="prevSlug" placeholder="留空則由 WordPress 自動產生" />
+            <button type="button" class="btn-sm" id="regenSlugBtn" title="依標題與主關鍵字重新產生">🔄 重產</button>
+          </div>
+          <div id="fullUrlPreview" class="url-preview">完整網址預覽：尚未產生</div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="prevMeta">內容摘要 / Rank Math Meta Description</label>
+            <span id="metaLenBadge" class="badge">0 字</span>
+          </div>
+          <textarea id="prevMeta" rows="3" placeholder="貼上文章後自動解析..."></textarea>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="prevKeywords">Rank Math 焦點關鍵字（半形逗號分隔，第 1 個為主關鍵字）</label>
+            <span id="kwCountBadge" class="badge">0 / 5 組</span>
+          </div>
+          <input type="text" id="prevKeywords" placeholder="主要關鍵字,長尾1,長尾2,長尾3,長尾4" />
+          <div id="kwChips" class="chips"></div>
+        </div>
+
+        <!-- 解析統計 -->
+        <div class="stats-bar" id="statsBar">
+          <span class="badge">H2 標題：0</span>
+          <span class="badge">段落：0</span>
+          <span class="badge">表格：0</span>
+          <span class="badge">FAQ：0 組</span>
+        </div>
+
+        <!-- FAQ 預覽 -->
+        <details class="preview-accordion">
+          <summary>
+            <span>❓ 預覽解析出的 Rank Math FAQ 問答</span>
+            <span id="faqSummaryCount" class="badge">0 組</span>
+          </summary>
+          <div class="acc-body" id="faqPreviewList">尚未解析到 FAQ</div>
+        </details>
+
+        <!-- Gutenberg 原始碼預覽（備用複製） -->
+        <details class="preview-accordion">
+          <summary>
+            <span>🧩 預覽 Gutenberg 區塊原始碼</span>
+            <button type="button" class="btn-sm" id="copyCodeBtn">複製原始碼</button>
+          </summary>
+          <div class="acc-body">
+            <pre id="gutenbergPreview" class="code-box">尚未產生內容</pre>
+          </div>
+        </details>
+
+        <button type="button" id="uploadBtn" class="btn-primary btn-upload" disabled>
+          🚀 上傳至 WordPress 存為草稿
+        </button>
+
+        <div id="uploadStatus" class="status-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= 固定設定與中英對照詞庫 =================
+    const STORAGE_KEY = 'wp_auto_uploader_settings_v1';
+    const SYNCED_QA_HEADER_BLOCK = '<!-- wp:block {"ref":67507} /-->';
+
+    const ZH_TO_EN_MAP = [
+      ["電競螢幕", "gaming-monitor"],
+      ["顯示器", "monitor"],
+      ["螢幕", "monitor"],
+      ["迷你電腦", "mini-pc"],
+      ["筆記型電腦", "laptop"],
+      ["輕薄筆電", "laptop"],
+      ["電競筆電", "gaming-laptop"],
+      ["筆電", "laptop"],
+      ["顯示卡", "gpu"],
+      ["顯卡", "gpu"],
+      ["處理器", "cpu"],
+      ["主機板", "motherboard"],
+      ["固態硬碟", "ssd"],
+      ["記憶體", "ram"],
+      ["路由器", "router"],
+      ["水冷", "aio-cooler"],
+      ["散熱器", "cooler"],
+      ["電源供應器", "psu"],
+      ["機殼", "pc-case"],
+      ["機械鍵盤", "keyboard"],
+      ["鍵盤", "keyboard"],
+      ["電競滑鼠", "gaming-mouse"],
+      ["滑鼠", "mouse"],
+      ["耳機", "headset"],
+      ["掌機", "handheld"],
+      ["主機", "console"],
+      ["平板", "tablet"],
+      ["手機", "phone"],
+      ["智慧手錶", "smartwatch"],
+      ["穿戴裝置", "wearable"],
+      ["華碩", "asus"],
+      ["微星", "msi"],
+      ["技嘉", "gigabyte"],
+      ["宏碁", "acer"],
+      ["聯想", "lenovo"],
+      ["戴爾", "dell"],
+      ["三星", "samsung"],
+      ["蘋果", "apple"],
+      ["微軟", "microsoft"],
+      ["輝達", "nvidia"],
+      ["超微", "amd"],
+      ["英特爾", "intel"],
+      ["索尼", "sony"],
+      ["任天堂", "nintendo"],
+      ["評測", "review"],
+      ["開箱", "unboxing"],
+      ["洩密", "leak"],
+      ["曝光", "leak"],
+      ["發表", "launch"],
+      ["上市", "release"],
+      ["更新", "update"],
+      ["降價", "price-drop"],
+      ["規格", "specs"],
+      ["跑分", "benchmark"],
+      ["電競", "gaming"],
+      ["遊戲", "game"],
+    ];
+
+    // ================= DOM 元素 =================
+    const els = {
+      settingsDetails: document.getElementById('settingsDetails'),
+      wpUrl: document.getElementById('wpUrl'),
+      wpUser: document.getElementById('wpUser'),
+      wpPass: document.getElementById('wpPass'),
+      togglePwBtn: document.getElementById('togglePwBtn'),
+      testConnBtn: document.getElementById('testConnBtn'),
+      clearCredsBtn: document.getElementById('clearCredsBtn'),
+      connBadge: document.getElementById('connBadge'),
+      connStatus: document.getElementById('connStatus'),
+      rawInput: document.getElementById('rawInput'),
+      pasteBtn: document.getElementById('pasteBtn'),
+      clearInputBtn: document.getElementById('clearInputBtn'),
+      parseStateBadge: document.getElementById('parseStateBadge'),
+      prevTitle: document.getElementById('prevTitle'),
+      titleLenBadge: document.getElementById('titleLenBadge'),
+      prevSlug: document.getElementById('prevSlug'),
+      slugLenBadge: document.getElementById('slugLenBadge'),
+      regenSlugBtn: document.getElementById('regenSlugBtn'),
+      fullUrlPreview: document.getElementById('fullUrlPreview'),
+      prevMeta: document.getElementById('prevMeta'),
+      metaLenBadge: document.getElementById('metaLenBadge'),
+      prevKeywords: document.getElementById('prevKeywords'),
+      kwCountBadge: document.getElementById('kwCountBadge'),
+      kwChips: document.getElementById('kwChips'),
+      statsBar: document.getElementById('statsBar'),
+      faqSummaryCount: document.getElementById('faqSummaryCount'),
+      faqPreviewList: document.getElementById('faqPreviewList'),
+      gutenbergPreview: document.getElementById('gutenbergPreview'),
+      copyCodeBtn: document.getElementById('copyCodeBtn'),
+      uploadBtn: document.getElementById('uploadBtn'),
+      uploadStatus: document.getElementById('uploadStatus'),
+    };
+
+    let parsedState = {
+      body: '',
+      faqItems: [],
+      primaryKeyword: '',
+      slugOverride: '',
+      fullContent: '',
+      stats: { h2: 0, p: 0, table: 0, faq: 0 }
+    };
+    let slugManuallyEdited = false;
+
+    // ================= 工具函式 =================
+    function encodeBasicAuth(user, pass) {
+      const bytes = new TextEncoder().encode(`${user}:${pass}`);
+      let binary = '';
+      bytes.forEach(b => { binary += String.fromCharCode(b); });
+      return btoa(binary);
+    }
+
+    function escapeHtmlDisplay(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function getCleanWpBase() {
+      return els.wpUrl.value.trim().replace(/\/+$/, '');
+    }
+
+    function showStatus(el, type, htmlMsg) {
+      el.className = `status-box show ${type}`;
+      el.innerHTML = htmlMsg;
+    }
+
+    function hideStatus(el) {
+      el.className = 'status-box';
+      el.innerHTML = '';
+    }
+
+    // ================= 本機設定存取 =================
+    function loadSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (saved.url) els.wpUrl.value = saved.url;
+        if (saved.user) els.wpUser.value = saved.user;
+        if (saved.pass) els.wpPass.value = saved.pass;
+        updateConnBadge();
+        if (saved.url && saved.user && saved.pass) {
+          els.settingsDetails.open = false;
+        }
+      } catch (e) {
+        console.error('讀取本機設定失敗', e);
+      }
+    }
+
+    function saveSettings() {
+      const data = {
+        url: els.wpUrl.value.trim(),
+        user: els.wpUser.value.trim(),
+        pass: els.wpPass.value.trim()
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      updateConnBadge();
+      updateSlugPreview();
+    }
+
+    function updateConnBadge() {
+      const ok = els.wpUrl.value.trim() && els.wpUser.value.trim() && els.wpPass.value.trim();
+      if (ok) {
+        els.connBadge.textContent = `已記憶設定（${getCleanWpBase().replace(/^https?:\/\//, '')}）`;
+        els.connBadge.className = 'badge ok';
+      } else {
+        els.connBadge.textContent = '尚未設定完整連線資訊';
+        els.connBadge.className = 'badge warn';
+      }
+    }
+
+    // ================= Markdown 與 Gutenberg 轉換 =================
+    function mdInlineToHtml(text) {
+      return text
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+
+    function convertTableToGutenberg(tableLines) {
+      const rows = [];
+      for (const line of tableLines) {
+        const trimmed = line.trim();
+        if (/^\|[\s\-|:]+\|$/.test(trimmed)) continue;
+        const cells = trimmed
+          .replace(/^\||\|$/g, '')
+          .split('|')
+          .map(c => mdInlineToHtml(c.trim()));
+        rows.push(cells);
+      }
+      if (!rows.length) return '';
+
+      const thead = '<thead><tr>' + rows[0].map(c => `<th>${c}</th>`).join('') + '</tr></thead>';
+      const tbodyRows = rows.slice(1).map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+      const tbody = `<tbody>${tbodyRows}</tbody>`;
+
+      return `<!-- wp:table -->\n<figure class="wp-block-table"><table>${thead}${tbody}</table></figure>\n<!-- /wp:table -->`;
+    }
+
+    function convertBodyToGutenberg(bodyText) {
+      const lines = bodyText.trim().split('\n');
+      const blocks = [];
+      let tableBuffer = [];
+      let h2Count = 0;
+      let pCount = 0;
+      let tableCount = 0;
+
+      for (const line of lines) {
+        const stripped = line.trim();
+
+        if (stripped.startsWith('|') && stripped.endsWith('|')) {
+          tableBuffer.push(stripped);
+          continue;
+        } else if (tableBuffer.length) {
+          const tbl = convertTableToGutenberg(tableBuffer);
+          if (tbl) {
+            blocks.push(tbl);
+            tableCount++;
+          }
+          tableBuffer = [];
+        }
+
+        if (!stripped || stripped === '---' || /^#+$/.test(stripped)) {
+          continue;
+        }
+
+        // 所有內文標題（# ～ ######）一律轉為 H2
+        const headingMatch = stripped.match(/^#{1,6}\s+(.+)$/);
+        if (headingMatch) {
+          const cleanHeading = headingMatch[1].replace(/\s+#+\s*$/, '').trim();
+          const h2Text = mdInlineToHtml(cleanHeading);
+          blocks.push(`<!-- wp:heading -->\n<h2 class="wp-block-heading">${h2Text}</h2>\n<!-- /wp:heading -->`);
+          h2Count++;
+        } else {
+          const pText = mdInlineToHtml(stripped);
+          blocks.push(`<!-- wp:paragraph -->\n<p>${pText}</p>\n<!-- /wp:paragraph -->`);
+          pCount++;
+        }
+      }
+
+      if (tableBuffer.length) {
+        const tbl = convertTableToGutenberg(tableBuffer);
+        if (tbl) {
+          blocks.push(tbl);
+          tableCount++;
+        }
+      }
+
+      return {
+        html: blocks.join('\n\n'),
+        h2Count,
+        pCount,
+        tableCount
+      };
+    }
+
+    function parseFaqItems(faqText) {
+      const text = faqText.trim();
+      if (!text) return [];
+      const qPrefix = '(?:[-*•#]+\\s*|\\d+[.)、]\\s*)*';
+      const regex = new RegExp(
+        `(?:^|\\n)\\s*${qPrefix}(?:\\*\\*)?Q\\d*[：:]\\s*(?:\\*\\*)?\\s*([^\\n]+?)(?:\\*\\*)?\\s*\\n+\\s*(?:[-*•]\\s*)?(?:\\*\\*)?A\\d*[：:]\\s*(?:\\*\\*)?\\s*([\\s\\S]+?)(?=\\n+\\s*${qPrefix}(?:\\*\\*)?Q\\d*[：:]|$)`,
+        'g'
+      );
+      const items = [];
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        const qClean = match[1].trim().replace(/^\*+|\*+$/g, '').trim();
+        const aClean = match[2].trim();
+        items.push({ q: qClean, a: aClean });
+      }
+      return items;
+    }
+
+    function buildRankMathFaq(faqItems) {
+      const baseTs = Date.now();
+      const questionsJson = [];
+      const htmlItems = [];
+
+      faqItems.forEach((item, idx) => {
+        const qClean = item.q;
+        const aClean = mdInlineToHtml(item.a.replace(/\n/g, '<br>'));
+        const qId = `faq-question-${baseTs + idx}`;
+
+        const qHtml = qClean.replace(/&(?!#?\w+;)/g, '&amp;');
+        const aHtml = aClean.replace(/&(?!#?\w+;)/g, '&amp;');
+
+        questionsJson.push({
+          id: qId,
+          title: qClean,
+          content: aClean,
+          visible: true
+        });
+
+        htmlItems.push(
+          `<div class="rank-math-faq-item">` +
+          `<p class="rank-math-question">${qHtml}</p>` +
+          `<div class="rank-math-answer">${aHtml}</div>` +
+          `</div>`
+        );
+      });
+
+      const attrs = JSON.stringify({ titleWrapper: 'p', questions: questionsJson });
+      const innerHtml = `<div class="wp-block-rank-math-faq-block">${htmlItems.join('')}</div>`;
+      return `<!-- wp:rank-math/faq-block ${attrs} -->\n${innerHtml}\n<!-- /wp:rank-math/faq-block -->`;
+    }
+
+    // ================= 關鍵字與英文永久連結 =================
+    function splitKeywordParts(str) {
+      const protectedStr = str.replace(/(\d),(\d)/g, '$1__COMMA__$2');
+      return protectedStr
+        .split(/[、，；;,]/)
+        .map(s => s.replace(/__COMMA__/g, ',').trim())
+        .filter(Boolean);
+    }
+
+    function parseKeywords(keywordsText) {
+      const allKeywords = [];
+      let primaryKeyword = '';
+      const cleanKw = s => s.replace(/[*`]/g, '').trim();
+
+      const primaryMatch = keywordsText.match(/主要關鍵字\s*\**\s*[：:]\s*\**\s*([^\n]+)/);
+      if (primaryMatch) {
+        for (const kw of splitKeywordParts(cleanKw(primaryMatch[1]))) {
+          if (!primaryKeyword) primaryKeyword = kw;
+          allKeywords.push(kw);
+        }
+      }
+
+      const longtailMatch = keywordsText.match(
+        /長尾關鍵字\s*\**\s*[：:]\s*\**\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?\**\s*主要關鍵字|$)/
+      );
+      if (longtailMatch) {
+        const rawLt = longtailMatch[1].trim();
+        for (const rawLine of rawLt.split('\n')) {
+          let line = rawLine.trim();
+          if (!line || line === '---' || /^#+$/.test(line)) continue;
+          line = line.replace(/^(?:[-*•]|\d+[.)、])\s*/, '');
+          line = cleanKw(line);
+          for (const kw of splitKeywordParts(line)) {
+            allKeywords.push(kw);
+          }
+        }
+      }
+
+      const unique = [...new Set(allKeywords)];
+      return {
+        primaryKeyword,
+        focusKeywordsStr: unique.join(',')
+      };
+    }
+
+    function extractEnglishTokens(text) {
+      const cleaned = text.replace(/(\d),(\d)/g, '$1$2');
+      const phrases = cleaned.match(/(?:[A-Za-z][A-Za-z0-9]*|\d+[A-Za-z][A-Za-z0-9]*)(?:[\s-]+(?:[A-Za-z0-9]+))*|\b20[2-3]\d\b/g) || [];
+      const tokens = [];
+      for (const phrase of phrases) {
+        for (let t of phrase.toLowerCase().split(/[\s-]+/)) {
+          t = t.replace(/[^a-z0-9]/g, '');
+          if (t) tokens.push(t);
+        }
+      }
+      return tokens;
+    }
+
+    function mapZhTermsToEn(text) {
+      const found = [];
+      let remaining = text;
+      for (const [zh, en] of ZH_TO_EN_MAP) {
+        if (remaining.includes(zh)) {
+          found.push(...en.split('-'));
+          remaining = remaining.split(zh).join('');
+        }
+      }
+      return found;
+    }
+
+    function generateEnglishSlug(title, primaryKeyword, wpBase, slugOverride = '') {
+      if (slugOverride) {
+        const manual = slugOverride.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+        if (/[a-z]/.test(manual)) return manual;
+      }
+
+      const baseLen = (wpBase || 'https://example.com').length;
+      const maxSlugLen = Math.max(25, 74 - baseLen - 1);
+
+      let kwTokens = extractEnglishTokens(primaryKeyword);
+      if (!kwTokens.length && primaryKeyword) {
+        kwTokens = mapZhTermsToEn(primaryKeyword);
+      }
+
+      if (!kwTokens.length || !kwTokens.some(t => /[a-z]/.test(t))) {
+        return '';
+      }
+
+      const titleEnTokens = extractEnglishTokens(title);
+      const titleZhMapped = mapZhTermsToEn(title);
+
+      const selected = [];
+      const seen = new Set();
+
+      const tryAdd = (token, force = false) => {
+        if (!token || seen.has(token)) return false;
+        const candidate = [...selected, token].join('-');
+        if (force || candidate.length <= maxSlugLen) {
+          selected.push(token);
+          seen.add(token);
+          return true;
+        }
+        return false;
+      };
+
+      kwTokens.forEach(t => tryAdd(t, true));
+      titleEnTokens.forEach(t => tryAdd(t));
+
+      if (selected.join('-').length < maxSlugLen - 10) {
+        titleZhMapped.forEach(t => tryAdd(t));
+      }
+
+      const slug = selected.join('-').replace(/^-|-$/g, '');
+      return /[a-z]/.test(slug) ? slug : '';
+    }
+
+    // ================= 拆解整篇文章 =================
+    function parseArticle(rawText) {
+      const text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+      const extractSection = (startRegex, endRegex) => {
+        const m = text.match(startRegex);
+        if (!m) return '';
+        const startIdx = m.index + m[0].length;
+        const rest = text.slice(startIdx);
+        if (endRegex) {
+          const mEnd = rest.match(endRegex);
+          if (mEnd) return rest.slice(0, mEnd.index).trim();
+        }
+        return rest.trim();
+      };
+
+      const title = extractSection(
+        /\**\s*\[H1[^\]]*\]\s*\**/,
+        /(?:\n\s*#*\s*\**\s*\[(?:Meta Description|永久連結|Slug)\b|\n\s*---)/
+      ).replace(/^[#\s*]+|[#\s*]+$/g, '');
+
+      const slugOverride = extractSection(
+        /\**\s*\[(?:永久連結|Slug)[^\]]*\]\s*\**/i,
+        /(?:\n\s*---|\n\s*#*\s*\**\s*\[(?:Meta Description|新聞內文)\])/
+      ).replace(/^[#\s*`]+|[#\s*`]+$/g, '');
+
+      const metaDesc = extractSection(
+        /\**\s*\[Meta Description\]\s*\**/i,
+        /(?:\n\s*---|\n\s*#*\s*\**\s*\[新聞內文\])/
+      ).trim();
+
+      let body = extractSection(
+        /\**\s*\[新聞內文\]\s*\**/,
+        /(?:\n\s*#*\s*\**\s*\[FAQ[^\]]*\])/
+      );
+
+      let faq = extractSection(
+        /\**\s*\[FAQ[^\]]*\]\s*\**/i,
+        /(?:\n\s*---|\n\s*#*\s*\**\s*\[關鍵字清單\])/
+      );
+
+      const keywords = extractSection(
+        /\**\s*\[關鍵字清單\]\s*\**/,
+        /(?:\n\s*---|\n\s*#*\s*\**\s*(?:\[參考[^\]]*\]|(?:\d+\.\s*)?【(?:參考|社群宣傳文案|格式驗證報告表)))/
+      );
+
+      body = body.replace(/(?:\n\s*(?:#+|-{3,})\s*)+$/, '').trim();
+      faq = faq.replace(/(?:\n\s*(?:#+|-{3,})\s*)+$/, '').trim();
+
+      const { primaryKeyword, focusKeywordsStr } = parseKeywords(keywords);
+      const faqItems = parseFaqItems(faq);
+
+      return { title, slugOverride, metaDesc, body, faqItems, primaryKeyword, focusKeywordsStr };
+    }
+
+    // ================= 介面更新 =================
+    function updateTitleMetaCounters() {
+      const tLen = els.prevTitle.value.trim().length;
+      els.titleLenBadge.textContent = `${tLen} 字`;
+
+      const mLen = els.prevMeta.value.trim().length;
+      els.metaLenBadge.textContent = `${mLen} 字`;
+      if (mLen === 0) {
+        els.metaLenBadge.className = 'badge';
+      } else if (mLen >= 80 && mLen <= 105) {
+        els.metaLenBadge.className = 'badge ok';
+      } else {
+        els.metaLenBadge.className = 'badge warn';
+      }
+    }
+
+    function updateSlugPreview() {
+      const wpBase = getCleanWpBase() || 'https://你的網站網址.com';
+      const slug = els.prevSlug.value.trim();
+      if (!slug) {
+        els.fullUrlPreview.textContent = '完整網址預覽：留空（將由 WordPress 預設產生）';
+        els.slugLenBadge.textContent = '0 / 75 字元';
+        els.slugLenBadge.className = 'badge';
+        return;
+      }
+      const fullUrl = `${wpBase}/${slug}`;
+      els.fullUrlPreview.textContent = `完整網址預覽：${fullUrl}`;
+      els.slugLenBadge.textContent = `${fullUrl.length} / 75 字元`;
+      els.slugLenBadge.className = fullUrl.length <= 75 ? 'badge ok' : 'badge err';
+    }
+
+    function updateKeywordsPreview() {
+      const list = els.prevKeywords.value
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      els.kwCountBadge.textContent = `${list.length} / 5 組`;
+      els.kwCountBadge.className = list.length === 5 ? 'badge ok' : (list.length > 0 ? 'badge warn' : 'badge');
+
+      els.kwChips.innerHTML = list.map((kw, idx) =>
+        `<span class="chip ${idx === 0 ? 'primary' : ''}">${idx === 0 ? '★ ' : ''}${escapeHtmlDisplay(kw)}</span>`
+      ).join('');
+    }
+
+    function renderFromRawInput(resetSlugFlag = false) {
+      if (resetSlugFlag) slugManuallyEdited = false;
+      hideStatus(els.uploadStatus);
+
+      const raw = els.rawInput.value;
+      if (!raw.trim()) {
+        els.prevTitle.value = '';
+        els.prevSlug.value = '';
+        els.prevMeta.value = '';
+        els.prevKeywords.value = '';
+        els.parseStateBadge.textContent = '等待貼上文章';
+        els.parseStateBadge.className = 'badge';
+        els.statsBar.innerHTML = `<span class="badge">H2 標題：0</span><span class="badge">段落：0</span><span class="badge">表格：0</span><span class="badge">FAQ：0 組</span>`;
+        els.faqSummaryCount.textContent = '0 組';
+        els.faqPreviewList.textContent = '尚未解析到 FAQ';
+        els.gutenbergPreview.textContent = '尚未產生內容';
+        els.uploadBtn.disabled = true;
+        updateTitleMetaCounters();
+        updateSlugPreview();
+        updateKeywordsPreview();
+        return;
+      }
+
+      const parsed = parseArticle(raw);
+      const bodyResult = convertBodyToGutenberg(parsed.body);
+
+      const contentParts = [
+        bodyResult.html,
+        SYNCED_QA_HEADER_BLOCK,
+        buildRankMathFaq(parsed.faqItems),
+        '<!-- wp:paragraph -->\n<p><strong>延伸閱讀</strong></p>\n<!-- /wp:paragraph -->',
+        '<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->'
+      ].filter(Boolean);
+
+      const fullContent = contentParts.join('\n\n');
+
+      parsedState = {
+        body: parsed.body,
+        faqItems: parsed.faqItems,
+        primaryKeyword: parsed.primaryKeyword,
+        slugOverride: parsed.slugOverride,
+        fullContent,
+        stats: {
+          h2: bodyResult.h2Count,
+          p: bodyResult.pCount,
+          table: bodyResult.tableCount,
+          faq: parsed.faqItems.length
+        }
+      };
+
+      els.prevTitle.value = parsed.title;
+      els.prevMeta.value = parsed.metaDesc;
+      els.prevKeywords.value = parsed.focusKeywordsStr;
+
+      if (!slugManuallyEdited) {
+        els.prevSlug.value = generateEnglishSlug(
+          parsed.title,
+          parsed.primaryKeyword,
+          getCleanWpBase(),
+          parsed.slugOverride
+        );
+      }
+
+      updateTitleMetaCounters();
+      updateSlugPreview();
+      updateKeywordsPreview();
+
+      els.statsBar.innerHTML = `
+        <span class="badge ${bodyResult.h2Count > 0 ? 'ok' : 'warn'}">H2 標題：${bodyResult.h2Count}</span>
+        <span class="badge ${bodyResult.pCount > 0 ? 'ok' : 'warn'}">段落：${bodyResult.pCount}</span>
+        <span class="badge">表格：${bodyResult.tableCount}</span>
+        <span class="badge ${parsed.faqItems.length >= 5 ? 'ok' : (parsed.faqItems.length > 0 ? 'warn' : 'err')}">FAQ：${parsed.faqItems.length} 組</span>
+      `;
+
+      els.faqSummaryCount.textContent = `${parsed.faqItems.length} 組`;
+      els.faqSummaryCount.className = parsed.faqItems.length > 0 ? 'badge ok' : 'badge err';
+
+      if (parsed.faqItems.length) {
+        els.faqPreviewList.innerHTML = parsed.faqItems.map((item, idx) => `
+          <div class="faq-item-preview">
+            <div class="q">Q${idx + 1}：${escapeHtmlDisplay(item.q)}</div>
+            <div class="a">A：${escapeHtmlDisplay(item.a)}</div>
+          </div>
+        `).join('');
+      } else {
+        els.faqPreviewList.textContent = '⚠️ 未解析到 FAQ，請確認文章內含 [FAQ Block ...] 與 Q / A 段落。';
+      }
+
+      els.gutenbergPreview.textContent = fullContent;
+
+      if (parsed.title && bodyResult.pCount > 0) {
+        els.parseStateBadge.textContent = '✅ 解析完成，可上傳';
+        els.parseStateBadge.className = 'badge ok';
+        els.uploadBtn.disabled = false;
+      } else {
+        els.parseStateBadge.textContent = '⚠️ 缺少標題或內文標記';
+        els.parseStateBadge.className = 'badge warn';
+        els.uploadBtn.disabled = !parsed.title;
+      }
+    }
+
+    // ================= API 連線測試與草稿上傳 =================
+    async function testConnection() {
+      const wpBase = getCleanWpBase();
+      const user = els.wpUser.value.trim();
+      const pass = els.wpPass.value.trim();
+
+      if (!wpBase || !user || !pass) {
+        showStatus(els.connStatus, 'err', '請先填寫完整的網站網址、登入帳號與應用程式密碼。');
+        return;
+      }
+
+      els.testConnBtn.disabled = true;
+      showStatus(els.connStatus, 'info', '正在測試 WordPress REST API 連線與驗證權限...');
+
+      try {
+        const resp = await fetch(`${wpBase}/wp-json/wp/v2/users/me`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Basic ${encodeBasicAuth(user, pass)}`
+          }
+        });
+
+        if (resp.ok) {
+          const me = await resp.json();
+          showStatus(els.connStatus, 'ok', `✅ 連線成功！已驗證帳號：<strong>${escapeHtmlDisplay(me.name || user)}</strong>，CORS 與應用程式密碼皆正常。`);
+        } else {
+          const errText = await resp.text();
+          showStatus(els.connStatus, 'err', `❌ 驗證失敗（狀態碼 ${resp.status}）：請確認帳號與 24 碼應用程式密碼是否正確。<br><small>${escapeHtmlDisplay(errText.slice(0, 200))}</small>`);
+        }
+      } catch (err) {
+        showStatus(
+          els.connStatus,
+          'err',
+          `❌ 連線遭瀏覽器阻擋或無法連上網站（${escapeHtmlDisplay(err.message)}）。<br>請確認已在 WordPress「程式碼片段」啟用步驟一的 <strong>CORS PHP 設定碼</strong>，並確認網址開頭為 https://。`
+        );
+      } finally {
+        els.testConnBtn.disabled = false;
+      }
+    }
+
+    async function uploadDraft() {
+      const wpBase = getCleanWpBase();
+      const user = els.wpUser.value.trim();
+      const pass = els.wpPass.value.trim();
+
+      if (!wpBase || !user || !pass) {
+        els.settingsDetails.open = true;
+        showStatus(els.uploadStatus, 'err', '請先在上方填寫 WordPress 網址、帳號與應用程式密碼。');
+        return;
+      }
+
+      const title = els.prevTitle.value.trim();
+      const slug = els.prevSlug.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+      const metaDesc = els.prevMeta.value.trim();
+      const focusKeywords = els.prevKeywords.value.split(',').map(s => s.trim()).filter(Boolean).join(',');
+
+      if (!title) {
+        showStatus(els.uploadStatus, 'err', '文章標題不可為空。');
+        return;
+      }
+
+      const payload = {
+        title,
+        content: parsedState.fullContent,
+        excerpt: metaDesc,
+        status: 'draft',
+        meta: {
+          rank_math_focus_keyword: focusKeywords,
+          rank_math_description: metaDesc
+        }
+      };
+      if (slug) payload.slug = slug;
+
+      els.uploadBtn.disabled = true;
+      els.uploadBtn.textContent = '⏳ 正在上傳至 WordPress...';
+      showStatus(els.uploadStatus, 'info', `正在建立草稿：「${escapeHtmlDisplay(title)}」...`);
+
+      try {
+        const resp = await fetch(`${wpBase}/wp-json/wp/v2/posts`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Basic ${encodeBasicAuth(user, pass)}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (resp.status === 201) {
+          const postData = await resp.json();
+          const editUrl = `${wpBase}/wp-admin/post.php?post=${postData.id}&action=edit`;
+          showStatus(
+            els.uploadStatus,
+            'ok',
+            `✅ 草稿建立成功！（文章 ID：${postData.id}）<br><a href="${editUrl}" target="_blank" rel="noopener noreferrer">👉 點此直接開啟 WordPress 後台編輯草稿 ↗</a>`
+          );
+        } else {
+          const errText = await resp.text();
+          showStatus(
+            els.uploadStatus,
+            'err',
+            `❌ 上傳失敗（狀態碼 ${resp.status}）：<br><small>${escapeHtmlDisplay(errText.slice(0, 300))}</small>`
+          );
+        }
+      } catch (err) {
+        showStatus(
+          els.uploadStatus,
+          'err',
+          `❌ 上傳請求失敗（${escapeHtmlDisplay(err.message)}）。<br>通常是尚未啟用步驟一的 CORS PHP 程式碼片段，建議先展開上方設定點擊「測試連線」排查。`
+        );
+      } finally {
+        els.uploadBtn.disabled = false;
+        els.uploadBtn.textContent = '🚀 上傳至 WordPress 存為草稿';
+      }
+    }
+
+    // ================= 事件綁定 =================
+    [els.wpUrl, els.wpUser, els.wpPass].forEach(input => {
+      input.addEventListener('input', saveSettings);
+    });
+
+    els.togglePwBtn.addEventListener('click', () => {
+      const isPw = els.wpPass.type === 'password';
+      els.wpPass.type = isPw ? 'text' : 'password';
+      els.togglePwBtn.textContent = isPw ? '🙈' : '👁️';
+    });
+
+    els.testConnBtn.addEventListener('click', testConnection);
+
+    els.clearCredsBtn.addEventListener('click', () => {
+      if (!confirm('確定要清除本機瀏覽器儲存的 WordPress 帳密嗎？')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      els.wpUrl.value = '';
+      els.wpUser.value = '';
+      els.wpPass.value = '';
+      hideStatus(els.connStatus);
+      updateConnBadge();
+      updateSlugPreview();
+    });
+
+    els.rawInput.addEventListener('input', () => renderFromRawInput(true));
+
+    // 支援拖曳 .txt / .md 檔案直接匯入
+    els.rawInput.addEventListener('dragover', e => {
+      e.preventDefault();
+      els.rawInput.classList.add('dragover');
+    });
+    els.rawInput.addEventListener('dragleave', () => {
+      els.rawInput.classList.remove('dragover');
+    });
+    els.rawInput.addEventListener('drop', e => {
+      e.preventDefault();
+      els.rawInput.classList.remove('dragover');
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        els.rawInput.value = ev.target.result;
+        renderFromRawInput(true);
+      };
+      reader.readAsText(file, 'UTF-8');
+    });
+
+    els.pasteBtn.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        els.rawInput.value = text;
+        renderFromRawInput(true);
+      } catch {
+        alert('瀏覽器限制自動讀取剪貼簿，請直接點進文字框按 Ctrl+V / Cmd+V 貼上。');
+      }
+    });
+
+    els.clearInputBtn.addEventListener('click', () => {
+      els.rawInput.value = '';
+      renderFromRawInput(true);
+    });
+
+    els.prevTitle.addEventListener('input', updateTitleMetaCounters);
+    els.prevMeta.addEventListener('input', updateTitleMetaCounters);
+    els.prevKeywords.addEventListener('input', updateKeywordsPreview);
+
+    els.prevSlug.addEventListener('input', () => {
+      slugManuallyEdited = true;
+      updateSlugPreview();
+    });
+
+    els.regenSlugBtn.addEventListener('click', () => {
+      slugManuallyEdited = false;
+      const firstKw = els.prevKeywords.value.split(',')[0]?.trim() || parsedState.primaryKeyword;
+      els.prevSlug.value = generateEnglishSlug(
+        els.prevTitle.value.trim(),
+        firstKw,
+        getCleanWpBase(),
+        ''
+      );
+      updateSlugPreview();
+    });
+
+    els.copyCodeBtn.addEventListener('click', async e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!parsedState.fullContent) return;
+      try {
+        await navigator.clipboard.writeText(parsedState.fullContent);
+        const orig = els.copyCodeBtn.textContent;
+        els.copyCodeBtn.textContent = '已複製！';
+        setTimeout(() => { els.copyCodeBtn.textContent = orig; }, 1500);
+      } catch {
+        alert('複製失敗，請手動展開原始碼框複製。');
+      }
+    });
+
+    els.uploadBtn.addEventListener('click', uploadDraft);
+
+    // 初始化
+    loadSettings();
+  </script>
+</body>
+</html>
