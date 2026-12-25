@@ -210,6 +210,7 @@
       cursor: pointer;
       transition: all 0.15s;
       font-family: inherit;
+      white-space: nowrap;
     }
 
     button:hover { background: #f3f4f6; }
@@ -254,6 +255,10 @@
     .slug-row {
       display: flex;
       gap: 8px;
+      align-items: stretch;
+    }
+    .slug-row button {
+      flex-shrink: 0;
     }
 
     .chips {
@@ -377,11 +382,11 @@
         <div class="settings-grid">
           <div>
             <label for="wpUrl">WordPress 網站網址</label>
-            <input type="url" id="wpUrl" placeholder="" />
+            <input type="url" id="wpUrl" placeholder="https://jctechspace.com" />
           </div>
           <div>
             <label for="wpUser">WordPress 登入帳號</label>
-            <input type="text" id="wpUser" placeholder="" autocomplete="username" />
+            <input type="text" id="wpUser" placeholder="例如 JC 或 email" autocomplete="username" />
           </div>
           <div>
             <label for="wpPass">應用程式密碼（24 碼）</label>
@@ -502,8 +507,10 @@
 
     const ZH_TO_EN_MAP = [
       ["電競螢幕", "gaming-monitor"],
+      ["電腦螢幕", "monitor"],
       ["顯示器", "monitor"],
       ["螢幕", "monitor"],
+      ["電視", "tv"],
       ["迷你電腦", "mini-pc"],
       ["筆記型電腦", "laptop"],
       ["輕薄筆電", "laptop"],
@@ -922,54 +929,107 @@
       return /[a-z]/.test(slug) ? slug : '';
     }
 
-    // ================= 拆解整篇文章 =================
+    // ================= 拆解整篇文章（強化彈性解析） =================
     function parseArticle(rawText) {
       const text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-      const extractSection = (startRegex, endRegex) => {
+      const extractWithPos = (startRegex, endRegex) => {
         const m = text.match(startRegex);
-        if (!m) return '';
-        const startIdx = m.index + m[0].length;
+        if (!m) return { value: '', start: -1, end: -1 };
+        const rawStart = m.index + m[0].length;
+        const rawRest = text.slice(rawStart);
+        const leadingWs = rawRest.match(/^[ \t]*(?:\n[ \t]*){0,2}/)[0].length;
+        const startIdx = rawStart + leadingWs;
         const rest = text.slice(startIdx);
         if (endRegex) {
           const mEnd = rest.match(endRegex);
-          if (mEnd) return rest.slice(0, mEnd.index).trim();
+          if (mEnd) {
+            return {
+              value: rest.slice(0, mEnd.index).trim(),
+              start: startIdx,
+              end: startIdx + mEnd.index
+            };
+          }
         }
-        return rest.trim();
+        return { value: rest.trim(), start: startIdx, end: text.length };
       };
 
-      const title = extractSection(
-        /\**\s*\[H1[^\]]*\]\s*\**/,
-        /(?:\n\s*#*\s*\**\s*\[(?:Meta Description|永久連結|Slug)\b|\n\s*---)/
-      ).replace(/^[#\s*]+|[#\s*]+$/g, '');
-
-      const slugOverride = extractSection(
-        /\**\s*\[(?:永久連結|Slug)[^\]]*\]\s*\**/i,
-        /(?:\n\s*---|\n\s*#*\s*\**\s*\[(?:Meta Description|新聞內文)\])/
-      ).replace(/^[#\s*`]+|[#\s*`]+$/g, '');
-
-      const metaDesc = extractSection(
-        /\**\s*\[Meta Description\]\s*\**/i,
-        /(?:\n\s*---|\n\s*#*\s*\**\s*\[新聞內文\])/
-      ).trim();
-
-      let body = extractSection(
-        /\**\s*\[新聞內文\]\s*\**/,
-        /(?:\n\s*#*\s*\**\s*\[FAQ[^\]]*\])/
+      // 1. 解析標題：優先抓 [H1...] / 【H1...】，若無則抓第一個非章節標籤的 Markdown # 標題
+      let title = '';
+      let titleEnd = -1;
+      const explicitTitle = extractWithPos(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*[\[【]\s*H1[^\]】]*[\]】][ \t]*\**[ \t]*[：:]?[ \t]*/i,
+        /(?:\n[ \t]*#*[ \t]*\**[ \t]*(?:[\[【]\s*)?(?:Meta\s*Description|永久連結|Slug|新聞內文)|\n[ \t]*---+|\n[ \t]*\n)/i
       );
+      if (explicitTitle.value) {
+        title = explicitTitle.value.replace(/^[#\s*]+|[#\s*]+$/g, '');
+        titleEnd = explicitTitle.end;
+      } else {
+        const h1Regex = /(?:^|\n)[ \t]*#[ \t]+([^\n]+)/g;
+        let h1Match;
+        while ((h1Match = h1Regex.exec(text)) !== null) {
+          const candidate = h1Match[1].replace(/^[*\s]+|[*\s#]+$/g, '').trim();
+          if (candidate && !/^(?:\d+\.\s*)?[\[【]\s*(?:SEO|參考|Facebook|IG|Threads|社群|格式)/i.test(candidate)) {
+            title = candidate;
+            titleEnd = h1Match.index + h1Match[0].length;
+            break;
+          }
+        }
+      }
 
-      let faq = extractSection(
-        /\**\s*\[FAQ[^\]]*\]\s*\**/i,
-        /(?:\n\s*---|\n\s*#*\s*\**\s*\[關鍵字清單\])/
+      // 2. 解析手動指定的永久連結（若有）
+      const slugRes = extractWithPos(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*(?:[\[【]\s*(?:永久連結|Slug)[^\]】]*[\]】]|(?:永久連結|Slug)[ \t]*\**[ \t]*[：:])[ \t]*\**[ \t]*/i,
+        /(?:\n[ \t]*---+|\n[ \t]*#*[ \t]*\**[ \t]*(?:[\[【]\s*)?(?:Meta\s*Description|新聞內文)|\n[ \t]*\n)/i
       );
+      const slugOverride = slugRes.value.replace(/^[#\s*`]+|[#\s*`]+$/g, '');
 
-      const keywords = extractSection(
-        /\**\s*\[關鍵字清單\]\s*\**/,
-        /(?:\n\s*---|\n\s*#*\s*\**\s*(?:\[參考[^\]]*\]|(?:\d+\.\s*)?【(?:參考|社群宣傳文案|格式驗證報告表)))/
+      // 3. 解析 Meta Description（支援 [Meta Description]、**Meta Description：** 等寫法）
+      const metaRes = extractWithPos(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*(?:[\[【]\s*)?Meta\s*Description(?:\s*[\]】])?[ \t]*\**[ \t]*[：:]?[ \t]*\**[ \t]*/i,
+        /(?:\n[ \t]*---+|\n[ \t]*#*[ \t]*\**[ \t]*[\[【]\s*新聞內文\s*[\]】]|\n[ \t]*##+[ \t]+|\n[ \t]*\n)/
       );
+      const metaDesc = metaRes.value;
+      const metaEnd = metaRes.end;
 
-      body = body.replace(/(?:\n\s*(?:#+|-{3,})\s*)+$/, '').trim();
+      // 4. 解析新聞內文（優先找 [新聞內文] / 【新聞內文】，若無則自動接續在 Meta Description 或標題後方）
+      let bodyStart = -1;
+      const bodyStartMatch = text.match(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*[\[【]\s*新聞內文\s*[\]】][ \t]*\**[ \t]*[：:]?/i
+      );
+      if (bodyStartMatch) {
+        bodyStart = bodyStartMatch.index + bodyStartMatch[0].length;
+      } else if (metaEnd !== -1) {
+        bodyStart = metaEnd;
+      } else if (titleEnd !== -1) {
+        bodyStart = titleEnd;
+      }
+
+      let body = '';
+      if (bodyStart !== -1) {
+        const bodyRest = text.slice(bodyStart);
+        const bodyEndMatch = bodyRest.match(
+          /(?:\n[ \t]*#*[ \t]*\**[ \t]*(?:\d+\.\s*)?[\[【]\s*(?:FAQ|關鍵字清單|參考|Facebook|社群宣傳文案|Threads|格式))/i
+        );
+        body = bodyEndMatch ? bodyRest.slice(0, bodyEndMatch.index) : bodyRest;
+        body = body
+          .replace(/^(?:\s*-{3,}\s*)+/, '')
+          .replace(/(?:\n\s*(?:#+|-{3,})\s*)+$/, '')
+          .trim();
+      }
+
+      // 5. 解析 FAQ（同時支援 [FAQ...] 與 【FAQ...】）
+      let faq = extractWithPos(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*[\[【]\s*FAQ[^\]】]*[\]】][ \t]*\**/i,
+        /(?:\n[ \t]*---+|\n[ \t]*#*[ \t]*\**[ \t]*(?:\d+\.\s*)?[\[【]\s*(?:關鍵字清單|參考|Facebook|社群|Threads|格式))/i
+      ).value;
       faq = faq.replace(/(?:\n\s*(?:#+|-{3,})\s*)+$/, '').trim();
+
+      // 6. 解析關鍵字清單（同時支援 [關鍵字清單] 與 【關鍵字清單】）
+      const keywords = extractWithPos(
+        /(?:^|\n)[ \t]*#*[ \t]*\**[ \t]*[\[【]\s*關鍵字清單\s*[\]】][ \t]*\**/i,
+        /(?:\n[ \t]*---+|\n[ \t]*#*[ \t]*\**[ \t]*(?:\d+\.\s*)?[\[【]\s*(?:參考|Facebook|社群宣傳文案|Threads|格式))/i
+      ).value;
 
       const { primaryKeyword, focusKeywordsStr } = parseKeywords(keywords);
       const faqItems = parseFaqItems(faq);
@@ -1264,7 +1324,6 @@
 
     els.rawInput.addEventListener('input', () => renderFromRawInput(true));
 
-    // 支援拖曳 .txt / .md 檔案直接匯入
     els.rawInput.addEventListener('dragover', e => {
       e.preventDefault();
       els.rawInput.classList.add('dragover');
